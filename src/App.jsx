@@ -118,7 +118,7 @@ export default function App() {
   return (
     <div className="app-container">
       <header>
-        <h1>SmartRecruit RC Prototype (Offline Database Engine)</h1>
+        <h1>SmartRecruit Recruiting Coordinator MVP (Offline Database Engine)</h1>
         <p>A modularized, client-side prototype tracking schedule limits and operational workflows flawlessly.</p>
       </header>
 
