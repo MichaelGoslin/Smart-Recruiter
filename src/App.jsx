@@ -162,7 +162,7 @@ const newInterview = {
   return (
     <div className="app-container" style={{ maxWidth: '1400px', margin: '0 auto', padding: '24px' }}>
       <header style={{ marginBottom: '24px' }}>
-        <h1>SmartRecruit RC Prototype (CSV Powered)</h1>
+        <h1>SmartRecruit Recruiting Coordinator MVP (CSV Powered)</h1>
         <p>Real-time scheduling assistant using candidate and hiring manager records.</p>
       </header>
 
