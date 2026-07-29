@@ -24,8 +24,10 @@ export default function App() {
   });
 
   // Load and Parse CSV Data on Initial Mount if state is empty
+// Load and Parse CSV Data on Initial Mount
   useEffect(() => {
-    if (candidates.length === 0 || interviewers.length === 0) {
+    // Force parse if candidates OR availability arrays are empty
+    if (candidates.length === 0 || interviewers.length === 0 || availability.length === 0) {
       Papa.parse('/candidates_data.csv', {
         download: true,
         header: true,
@@ -63,11 +65,11 @@ export default function App() {
           setCandidates(candidateList);
           setInterviewers(interviewerList);
 
-		const generatedAvailability = [];
+          // Generate 2 availability slots per CSV Manager
+          const generatedAvailability = [];
           let slotId = 1;
 
           interviewerList.forEach((mgr) => {
-            // Slot 1: Morning Slot
             generatedAvailability.push({
               id: slotId++,
               interviewer_id: mgr.id,
@@ -77,7 +79,6 @@ export default function App() {
               end_time: '2026-08-03T11:00'
             });
 
-            // Slot 2: Afternoon Slot
             generatedAvailability.push({
               id: slotId++,
               interviewer_id: mgr.id,
@@ -87,6 +88,7 @@ export default function App() {
               end_time: '2026-08-03T15:00'
             });
           });
+
           setAvailability(generatedAvailability);
         }
       });
