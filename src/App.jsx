@@ -151,10 +151,12 @@ export default function App() {
       </header>
 
       <div className="grid-layout">
+        {/* Left Side: Scheduled Interviews Dashboard */}
         <div className="main-panel">
           <Dashboard interviews={interviews} onCancel={handleCancelInterview} />
         </div>
 
+        {/* Right Side: Schedule Form & Availability Block */}
         <div className="side-panel">
           <ScheduleForm 
             candidates={candidates} 
