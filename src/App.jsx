@@ -63,13 +63,30 @@ export default function App() {
           setCandidates(candidateList);
           setInterviewers(interviewerList);
 
-          const generatedAvailability = interviewerList.map((mgr, index) => ({
-            id: index + 1,
-            interviewer_id: mgr.id,
-            interviewer_name: mgr.name,
-            start_time: '2026-08-01T09:00',
-            end_time: '2026-08-01T10:00'
-          }));
+		const generatedAvailability = [];
+          let slotId = 1;
+
+          interviewerList.forEach((mgr) => {
+            // Slot 1: Morning Slot
+            generatedAvailability.push({
+              id: slotId++,
+              interviewer_id: mgr.id,
+              interviewer_name: mgr.name,
+              department: mgr.department,
+              start_time: '2026-08-03T10:00',
+              end_time: '2026-08-03T11:00'
+            });
+
+            // Slot 2: Afternoon Slot
+            generatedAvailability.push({
+              id: slotId++,
+              interviewer_id: mgr.id,
+              interviewer_name: mgr.name,
+              department: mgr.department,
+              start_time: '2026-08-03T14:00',
+              end_time: '2026-08-03T15:00'
+            });
+          });
           setAvailability(generatedAvailability);
         }
       });
