@@ -3,17 +3,33 @@ import React from 'react';
 export default function AvailabilityViewer({ availability }) {
   return (
     <div className="card">
-      <h3>Interviewer Block Windows</h3>
-      <ul style={{ paddingLeft: '20px', lineHeight: '1.6', margin: '0' }}>
+      <h3>Interviewer Availability Blocks</h3>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px' }}>
         {availability.map((avail) => (
-          <li key={avail.id} style={{ marginBottom: '10px' }}>
-            <strong>{avail.interviewer_name}</strong>:<br />
-            <span style={{ color: '#64748b', fontSize: '0.85em' }}>
-              {new Date(avail.start_time).toLocaleString()} - {new Date(avail.end_time).toLocaleString()}
-            </span>
-          </li>
+          <div 
+            key={avail.id} 
+            style={{ 
+              padding: '12px', 
+              borderRadius: '8px', 
+              backgroundColor: '#f8fafc', 
+              border: '1px solid var(--border)',
+              fontSize: '13px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '600', marginBottom: '4px' }}>
+              <span>{avail.interviewer_name}</span>
+              <span style={{ fontSize: '11px', color: '#2563eb', backgroundColor: '#eff6ff', padding: '2px 8px', borderRadius: '4px' }}>
+                Available
+              </span>
+            </div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '12px' }}>
+              {new Date(avail.start_time).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} • {' '}
+              {new Date(avail.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {' '}
+              {new Date(avail.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </div>
+          </div>
         ))}
-      </ul>
+      </div>
     </div>
   );
 }

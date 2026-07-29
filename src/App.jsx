@@ -116,7 +116,7 @@ export default function App() {
     const selectedCandidate = candidates.find(c => c.id === parseInt(candidateId, 10));
     const selectedInterviewer = interviewers.find(i => i.id === parseInt(interviewerId, 10));
 
-    const newInterview = {
+const newInterview = {
       id: interviews.length + 1,
       candidate_id: selectedCandidate.id,
       candidate_name: selectedCandidate.name,
@@ -124,6 +124,7 @@ export default function App() {
       role_applied: selectedCandidate.role_applied,
       interviewer_id: selectedInterviewer.id,
       interviewer_name: selectedInterviewer.name,
+      department: selectedInterviewer.department, // Attached department!
       start_time: startTime,
       end_time: endTime,
       status: 'Scheduled'

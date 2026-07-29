@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function Dashboard({ interviews, onCancel }) {
   return (
-    <div className="card">
+    <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
       <h2>Scheduled Interviews Dashboard</h2>
       {interviews.length === 0 ? (
         <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>No active interviews scheduled.</p>
@@ -13,6 +13,7 @@ export default function Dashboard({ interviews, onCancel }) {
               <tr>
                 <th>Candidate Details</th>
                 <th>Role Target</th>
+                <th>Department</th>
                 <th>Assigned Interviewer</th>
                 <th>Date & Time Window</th>
                 <th>Status</th>
@@ -27,6 +28,11 @@ export default function Dashboard({ interviews, onCancel }) {
                     <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{item.candidate_email}</div>
                   </td>
                   <td><span style={{ color: 'var(--text-main)', fontWeight: '500' }}>{item.role_applied}</span></td>
+                  <td>
+                    <span className="badge" style={{ backgroundColor: '#e2e8f0', color: '#334155' }}>
+                      {item.department || 'General'}
+                    </span>
+                  </td>
                   <td><div style={{ color: 'var(--text-main)' }}>{item.interviewer_name}</div></td>
                   <td>
                     <div style={{ fontWeight: '500' }}>
