@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 
-export default function ScheduleForm({ candidates, interviewers, onSchedule }) {
+export default function ScheduleForm({ candidates, interviewers, interviews, onSchedule }) {
   const [selectedDept, setSelectedDept] = useState('');
   const [candidateId, setCandidateId] = useState('');
   const [interviewerId, setInterviewerId] = useState('');
@@ -8,12 +8,61 @@ export default function ScheduleForm({ candidates, interviewers, onSchedule }) {
   const [endTime, setEndTime] = useState('');
   const [error, setError] = useState('');
 
-  // Dynamically extract unique departments from interviewers
+  const selectedCandidate = useMemo(() => {
+    return candidates.find(c => c.id === parseInt(candidateId, 10));
+  }, [candidates, candidateId]);
+
+  // AI Recommendation Logic Engine
+  const aiRecommendations = useMemo(() => {
+    if (!selectedCandidate) return new Map();
+
+    const role = (selectedCandidate.role_applied || '').toLowerCase();
+    const scores = new Map();
+
+    interviewers.forEach(mgr => {
+      let score = 70; // Base score
+      const dept = (mgr.department || '').toLowerCase();
+      const mgrName = (mgr.name || '').toLowerCase();
+
+      // Department & Role Matching Heuristics
+      if (role.includes('engineer') || role.includes('developer') || role.includes('software')) {
+        if (dept.includes('engineering') || dept.includes('tech') || dept.includes('it')) score += 25;
+      } else if (role.includes('manager') || role.includes('lead') || role.includes('director')) {
+        if (dept.includes('management') || dept.includes('executive') || dept.includes('operations')) score += 25;
+      } else if (role.includes('sales') || role.includes('account') || role.includes('business')) {
+        if (dept.includes('sales') || dept.includes('marketing') || dept.includes('business')) score += 25;
+      }
+
+      // Workload Penalty Heuristic: Deduct 10 points for each active interview booked with this manager
+      const existingBookings = interviews.filter(i => i.interviewer_id === mgr.id && i.status === 'Scheduled').length;
+      score -= (existingBookings * 10);
+
+      // Clamp between 50% and 98%
+      const finalScore = Math.min(Math.max(score, 50), 98);
+      scores.set(mgr.id, finalScore);
+    });
+
+    return scores;
+  }, [selectedCandidate, interviewers, interviews]);
+
+  // Find the single highest scoring AI Recommended Manager ID
+  const bestFitInterviewerId = useMemo(() => {
+    if (aiRecommendations.size === 0) return null;
+    let topId = null;
+    let topScore = -1;
+    aiRecommendations.forEach((score, mgrId) => {
+      if (score > topScore) {
+        topScore = score;
+        topId = mgrId;
+      }
+    });
+    return topId;
+  }, [aiRecommendations]);
+
   const departments = useMemo(() => {
     return Array.from(new Set(interviewers.map(i => i.department))).filter(Boolean);
   }, [interviewers]);
 
-  // Filter interviewers based on selected department
   const filteredInterviewers = useMemo(() => {
     if (!selectedDept) return interviewers;
     return interviewers.filter(i => i.department === selectedDept);
@@ -43,7 +92,15 @@ export default function ScheduleForm({ candidates, interviewers, onSchedule }) {
 
   return (
     <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
-      <h3>Schedule New Interview</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+        <h3 style={{ margin: 0 }}>Schedule New Interview</h3>
+        {selectedCandidate && bestFitInterviewerId && (
+          <div style={{ fontSize: '12px', backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '4px 10px', borderRadius: '16px', fontWeight: '600' }}>
+            🤖 AI Engine Active: Best-Fit Match Calculated
+          </div>
+        )}
+      </div>
+
       {error && <p style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.9em', margin: '0 0 12px 0' }}>{error}</p>}
       
       <form onSubmit={onSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-end' }}>
@@ -53,7 +110,7 @@ export default function ScheduleForm({ candidates, interviewers, onSchedule }) {
           <label>Department Filter</label>
           <select value={selectedDept} onChange={e => {
             setSelectedDept(e.target.value);
-            setInterviewerId(''); // Reset interviewer selection when dept changes
+            setInterviewerId('');
           }}>
             <option value="">All Departments</option>
             {departments.map(dept => (
@@ -73,23 +130,38 @@ export default function ScheduleForm({ candidates, interviewers, onSchedule }) {
           </select>
         </div>
 
-        {/* Interviewer Dropdown (Filtered) */}
-        <div className="form-group" style={{ flex: '1 1 200px', marginBottom: 0 }}>
-          <label>Interviewer</label>
+        {/* Interviewer Dropdown with AI Smart Match Tags */}
+        <div className="form-group" style={{ flex: '1 1 240px', marginBottom: 0 }}>
+          <label style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Interviewer</span>
+            {selectedCandidate && <span style={{ color: '#2563eb', fontSize: '11px' }}>AI Match Scores On</span>}
+          </label>
           <select value={interviewerId} onChange={e => setInterviewerId(e.target.value)}>
             <option value="">Select Interviewer</option>
-            {filteredInterviewers.map(i => (
-              <option key={i.id} value={i.id}>{i.name} — ({i.department})</option>
-            ))}
+            {filteredInterviewers.map(i => {
+              const matchScore = aiRecommendations.get(i.id);
+              const isBestFit = i.id === bestFitInterviewerId;
+              const label = isBestFit && matchScore 
+                ? `⭐ ${i.name} — [AI Rec: ${matchScore}% Match]` 
+                : matchScore 
+                  ? `${i.name} — [${matchScore}% Match]`
+                  : `${i.name} (${i.department})`;
+
+              return (
+                <option key={i.id} value={i.id}>
+                  {label}
+                </option>
+              );
+            })}
           </select>
         </div>
 
-        <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
+        <div className="form-group" style={{ flex: '1 1 150px', marginBottom: 0 }}>
           <label>Start Time</label>
           <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />
         </div>
 
-        <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
+        <div className="form-group" style={{ flex: '1 1 150px', marginBottom: 0 }}>
           <label>End Time</label>
           <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} />
         </div>

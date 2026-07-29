@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Papa from 'papaparse';
+import KpiBanner from './KpiBanner';
 import Dashboard from './dashboard';
 import ScheduleForm from './scheduleform';
 import AvailabilityViewer from './availabilityviewer';
@@ -16,17 +17,18 @@ export default function App() {
     return local ? JSON.parse(local) : [];
   });
 
-  const [availability, setAvailability] = useState([]);
+  const [availability, setAvailability] = useState(() => {
+    const local = localStorage.getItem('smart_recruiter_availability');
+    return local ? JSON.parse(local) : [];
+  });
 
   const [interviews, setInterviews] = useState(() => {
     const local = localStorage.getItem('smart_recruiter_interviews');
     return local ? JSON.parse(local) : [];
   });
 
-  // Load and Parse CSV Data on Initial Mount if state is empty
-// Load and Parse CSV Data on Initial Mount
+  // Load and Parse CSV Data on Initial Mount
   useEffect(() => {
-    // Force parse if candidates OR availability arrays are empty
     if (candidates.length === 0 || interviewers.length === 0 || availability.length === 0) {
       Papa.parse('/candidates_data.csv', {
         download: true,
@@ -65,7 +67,7 @@ export default function App() {
           setCandidates(candidateList);
           setInterviewers(interviewerList);
 
-          // Generate 2 availability slots per CSV Manager
+          // Generate availability slots
           const generatedAvailability = [];
           let slotId = 1;
 
@@ -96,16 +98,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (candidates.length > 0) {
-      localStorage.setItem('smart_recruiter_candidates', JSON.stringify(candidates));
-    }
+    if (candidates.length > 0) localStorage.setItem('smart_recruiter_candidates', JSON.stringify(candidates));
   }, [candidates]);
 
   useEffect(() => {
-    if (interviewers.length > 0) {
-      localStorage.setItem('smart_recruiter_interviewers', JSON.stringify(interviewers));
-    }
+    if (interviewers.length > 0) localStorage.setItem('smart_recruiter_interviewers', JSON.stringify(interviewers));
   }, [interviewers]);
+
+  useEffect(() => {
+    if (availability.length > 0) localStorage.setItem('smart_recruiter_availability', JSON.stringify(availability));
+  }, [availability]);
 
   useEffect(() => {
     localStorage.setItem('smart_recruiter_interviews', JSON.stringify(interviews));
@@ -128,14 +130,12 @@ export default function App() {
       return false;
     });
 
-    if (hasConflict) {
-      return false;
-    }
+    if (hasConflict) return false;
 
     const selectedCandidate = candidates.find(c => c.id === parseInt(candidateId, 10));
     const selectedInterviewer = interviewers.find(i => i.id === parseInt(interviewerId, 10));
 
-const newInterview = {
+    const newInterview = {
       id: interviews.length + 1,
       candidate_id: selectedCandidate.id,
       candidate_name: selectedCandidate.name,
@@ -143,7 +143,7 @@ const newInterview = {
       role_applied: selectedCandidate.role_applied,
       interviewer_id: selectedInterviewer.id,
       interviewer_name: selectedInterviewer.name,
-      department: selectedInterviewer.department, // Attached department!
+      department: selectedInterviewer.department,
       start_time: startTime,
       end_time: endTime,
       status: 'Scheduled'
@@ -161,20 +161,29 @@ const newInterview = {
 
   return (
     <div className="app-container" style={{ maxWidth: '1400px', margin: '0 auto', padding: '24px' }}>
-      <header style={{ marginBottom: '24px' }}>
-        <h1>SmartRecruit Recruiting Coordinator MVP (CSV Powered)</h1>
-        <p>Real-time scheduling assistant using candidate and hiring manager records.</p>
+      <header style={{ marginBottom: '20px' }}>
+        <h1>SmartRecruit RC Workspace (AI & CSV Powered)</h1>
+        <p>Intelligent recruiting assistant with candidate-manager matchmaking and workload balancing.</p>
       </header>
 
+      {/* TOP KPI BANNER */}
+      <KpiBanner 
+        candidates={candidates} 
+        interviewers={interviewers} 
+        interviews={interviews} 
+        availability={availability} 
+      />
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {/* TOP SECTION: Horizontal Scheduling Control Bar */}
+        {/* HORIZONTAL SCHEDULE FORM WITH AI MATCHMAKER */}
         <ScheduleForm 
           candidates={candidates} 
           interviewers={interviewers} 
+          interviews={interviews}
           onSchedule={handleScheduleSubmit} 
         />
 
-        {/* BOTTOM SECTION: Dashboard (Left) & Availability Block Windows (Right) */}
+        {/* BOTTOM SECTION */}
         <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div style={{ flex: '3 1 600px', minWidth: '0' }}>
             <Dashboard interviews={interviews} onCancel={handleCancelInterview} />
