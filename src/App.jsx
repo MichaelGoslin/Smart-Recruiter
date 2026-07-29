@@ -1,3 +1,4 @@
+// src/App.jsx (updated for Recruiter view)
 import { useState } from "react";
 import { useEmployeeData } from "./hooks/useEmployeeData";
 
