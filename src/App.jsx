@@ -35,7 +35,6 @@ export default function App() {
           const candidateList = [];
 
           results.data.forEach((row) => {
-            // Extract Candidate Data
             if (row.EmpID && row.Employee_Name) {
               candidateList.push({
                 id: parseInt(row.EmpID, 10),
@@ -46,7 +45,6 @@ export default function App() {
               });
             }
 
-            // Extract Interviewers (Hiring Managers + Department together)
             if (row.ManagerID && row.ManagerName) {
               const managerId = parseInt(row.ManagerID, 10);
               if (!managerMap.has(managerId)) {
@@ -65,7 +63,6 @@ export default function App() {
           setCandidates(candidateList);
           setInterviewers(interviewerList);
 
-          // Generate sample availability slots for loaded interviewers
           const generatedAvailability = interviewerList.map((mgr, index) => ({
             id: index + 1,
             interviewer_id: mgr.id,
@@ -79,7 +76,6 @@ export default function App() {
     }
   }, []);
 
-  // Save changes to localStorage
   useEffect(() => {
     if (candidates.length > 0) {
       localStorage.setItem('smart_recruiter_candidates', JSON.stringify(candidates));
@@ -144,26 +140,28 @@ export default function App() {
   };
 
   return (
-    <div className="app-container">
-      <header>
+    <div className="app-container" style={{ maxWidth: '1400px', margin: '0 auto', padding: '24px' }}>
+      <header style={{ marginBottom: '24px' }}>
         <h1>SmartRecruit RC Prototype (CSV Powered)</h1>
         <p>Real-time scheduling assistant using candidate and hiring manager records.</p>
       </header>
 
-      <div className="grid-layout">
-        {/* Left Side: Scheduled Interviews Dashboard */}
-        <div className="main-panel">
-          <Dashboard interviews={interviews} onCancel={handleCancelInterview} />
-        </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        {/* TOP SECTION: Horizontal Scheduling Control Bar */}
+        <ScheduleForm 
+          candidates={candidates} 
+          interviewers={interviewers} 
+          onSchedule={handleScheduleSubmit} 
+        />
 
-        {/* Right Side: Schedule Form & Availability Block */}
-        <div className="side-panel">
-          <ScheduleForm 
-            candidates={candidates} 
-            interviewers={interviewers} 
-            onSchedule={handleScheduleSubmit} 
-          />
-          <AvailabilityViewer availability={availability} />
+        {/* BOTTOM SECTION: Dashboard (Left) & Availability Block Windows (Right) */}
+        <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div style={{ flex: '3 1 600px', minWidth: '0' }}>
+            <Dashboard interviews={interviews} onCancel={handleCancelInterview} />
+          </div>
+          <div style={{ flex: '1 1 300px', minWidth: '280px' }}>
+            <AvailabilityViewer availability={availability} />
+          </div>
         </div>
       </div>
     </div>
