@@ -162,7 +162,7 @@ export default function App() {
   return (
     <div className="app-container" style={{ maxWidth: '1400px', margin: '0 auto', padding: '24px' }}>
       <header style={{ marginBottom: '20px' }}>
-        <h1>SmartRecruit RC Workspace (AI & CSV Powered)</h1>
+        <h1>SmartRecruit Recruiting Coordinator Workspace (AI & CSV Powered)</h1>
         <p>Intelligent recruiting assistant with candidate-manager matchmaking and workload balancing.</p>
       </header>
 
