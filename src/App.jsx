@@ -4,6 +4,7 @@ import KpiBanner from './KpiBanner';
 import Dashboard from './dashboard';
 import ScheduleForm from './scheduleform';
 import AvailabilityViewer from './availabilityviewer';
+import { downloadICSFile } from './utils/icsGenerator';
 import './App.css';
 
 export default function App() {
@@ -27,7 +28,7 @@ export default function App() {
     return local ? JSON.parse(local) : [];
   });
 
-  // NEW: State to hold the prefilled slot selection
+  // State for slot prefill from AvailabilityViewer
   const [prefilledSlot, setPrefilledSlot] = useState(null);
 
   // Load and Parse CSV Data on Initial Mount
@@ -154,7 +155,11 @@ export default function App() {
 
     setInterviews([...interviews, newInterview]);
     setCandidates(candidates.map(c => c.id === selectedCandidate.id ? { ...c, status: 'Scheduled' } : c));
-    setPrefilledSlot(null); // Clear prefill state after success
+    setPrefilledSlot(null);
+
+    // Auto-generate .ics invite on booking
+    downloadICSFile(newInterview);
+
     return true;
   };
 
@@ -163,7 +168,6 @@ export default function App() {
     setInterviews(interviews.map(item => item.id === id ? { ...item, status: 'Cancelled' } : item));
   };
 
-  // NEW: Handler when a user selects a slot block from AvailabilityViewer
   const handleSelectSlot = (slot) => {
     setPrefilledSlot(slot);
   };
@@ -184,7 +188,7 @@ export default function App() {
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {/* HORIZONTAL SCHEDULE FORM WITH AI MATCHMAKER & PREFILL PROP */}
+        {/* HORIZONTAL SCHEDULE FORM */}
         <ScheduleForm 
           candidates={candidates} 
           interviewers={interviewers} 

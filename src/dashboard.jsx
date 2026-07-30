@@ -1,4 +1,5 @@
 import React from 'react';
+import { downloadICSFile } from './utils/icsGenerator';
 
 export default function Dashboard({ interviews, onCancel }) {
   return (
@@ -49,9 +50,27 @@ export default function Dashboard({ interviews, onCancel }) {
                   </td>
                   <td>
                     {item.status === 'Scheduled' && (
-                      <button className="btn-cancel" onClick={() => onCancel(item.id)}>
-                        Cancel
-                      </button>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <button 
+                          type="button"
+                          onClick={() => downloadICSFile(item)}
+                          style={{
+                            backgroundColor: '#f1f5f9',
+                            color: '#0f172a',
+                            border: '1px solid #cbd5e1',
+                            padding: '6px 10px',
+                            fontSize: '12px',
+                            borderRadius: '6px',
+                            cursor: 'pointer'
+                          }}
+                          title="Download iCal / Outlook Invite"
+                        >
+                          📅 Invite
+                        </button>
+                        <button className="btn-cancel" onClick={() => onCancel(item.id)}>
+                          Cancel
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
