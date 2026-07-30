@@ -27,6 +27,9 @@ export default function App() {
     return local ? JSON.parse(local) : [];
   });
 
+  // NEW: State to hold the prefilled slot selection
+  const [prefilledSlot, setPrefilledSlot] = useState(null);
+
   // Load and Parse CSV Data on Initial Mount
   useEffect(() => {
     if (candidates.length === 0 || interviewers.length === 0 || availability.length === 0) {
@@ -151,12 +154,18 @@ export default function App() {
 
     setInterviews([...interviews, newInterview]);
     setCandidates(candidates.map(c => c.id === selectedCandidate.id ? { ...c, status: 'Scheduled' } : c));
+    setPrefilledSlot(null); // Clear prefill state after success
     return true;
   };
 
   const handleCancelInterview = (id) => {
     if (!window.confirm('Are you sure you want to cancel this booking?')) return;
     setInterviews(interviews.map(item => item.id === id ? { ...item, status: 'Cancelled' } : item));
+  };
+
+  // NEW: Handler when a user selects a slot block from AvailabilityViewer
+  const handleSelectSlot = (slot) => {
+    setPrefilledSlot(slot);
   };
 
   return (
@@ -175,12 +184,13 @@ export default function App() {
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {/* HORIZONTAL SCHEDULE FORM WITH AI MATCHMAKER */}
+        {/* HORIZONTAL SCHEDULE FORM WITH AI MATCHMAKER & PREFILL PROP */}
         <ScheduleForm 
           candidates={candidates} 
           interviewers={interviewers} 
           interviews={interviews}
           onSchedule={handleScheduleSubmit} 
+          prefilledSlot={prefilledSlot}
         />
 
         {/* BOTTOM SECTION */}
@@ -189,7 +199,7 @@ export default function App() {
             <Dashboard interviews={interviews} onCancel={handleCancelInterview} />
           </div>
           <div style={{ flex: '1 1 300px', minWidth: '280px' }}>
-            <AvailabilityViewer availability={availability} />
+            <AvailabilityViewer availability={availability} onSelectSlot={handleSelectSlot} />
           </div>
         </div>
       </div>

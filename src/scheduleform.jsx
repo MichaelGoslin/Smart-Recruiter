@@ -1,12 +1,23 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 
-export default function ScheduleForm({ candidates, interviewers, interviews, onSchedule }) {
+export default function ScheduleForm({ candidates, interviewers, interviews, onSchedule, prefilledSlot }) {
   const [selectedDept, setSelectedDept] = useState('');
   const [candidateId, setCandidateId] = useState('');
   const [interviewerId, setInterviewerId] = useState('');
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [error, setError] = useState('');
+
+  // NEW: React to selected availability slot changes
+  useEffect(() => {
+    if (prefilledSlot) {
+      setSelectedDept(prefilledSlot.department || '');
+      setInterviewerId(prefilledSlot.interviewer_id ? prefilledSlot.interviewer_id.toString() : '');
+      setStartTime(prefilledSlot.start_time || '');
+      setEndTime(prefilledSlot.end_time || '');
+      setError('');
+    }
+  }, [prefilledSlot]);
 
   const selectedCandidate = useMemo(() => {
     return candidates.find(c => c.id === parseInt(candidateId, 10));
@@ -22,7 +33,6 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
     interviewers.forEach(mgr => {
       let score = 70; // Base score
       const dept = (mgr.department || '').toLowerCase();
-      const mgrName = (mgr.name || '').toLowerCase();
 
       // Department & Role Matching Heuristics
       if (role.includes('engineer') || role.includes('developer') || role.includes('software')) {
@@ -33,11 +43,10 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
         if (dept.includes('sales') || dept.includes('marketing') || dept.includes('business')) score += 25;
       }
 
-      // Workload Penalty Heuristic: Deduct 10 points for each active interview booked with this manager
+      // Workload Penalty Heuristic
       const existingBookings = interviews.filter(i => i.interviewer_id === mgr.id && i.status === 'Scheduled').length;
       score -= (existingBookings * 10);
 
-      // Clamp between 50% and 98%
       const finalScore = Math.min(Math.max(score, 50), 98);
       scores.set(mgr.id, finalScore);
     });
@@ -94,7 +103,12 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
     <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
         <h3 style={{ margin: 0 }}>Schedule New Interview</h3>
-        {selectedCandidate && bestFitInterviewerId && (
+        {prefilledSlot && (
+          <div style={{ fontSize: '12px', backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc', padding: '4px 10px', borderRadius: '16px', fontWeight: '600' }}>
+            ⚡ Prefilled from Availability Block
+          </div>
+        )}
+        {selectedCandidate && bestFitInterviewerId && !prefilledSlot && (
           <div style={{ fontSize: '12px', backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '4px 10px', borderRadius: '16px', fontWeight: '600' }}>
             🤖 AI Engine Active: Best-Fit Match Calculated
           </div>
@@ -130,7 +144,7 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
           </select>
         </div>
 
-        {/* Interviewer Dropdown with AI Smart Match Tags */}
+        {/* Interviewer Dropdown */}
         <div className="form-group" style={{ flex: '1 1 240px', marginBottom: 0 }}>
           <label style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Interviewer</span>
