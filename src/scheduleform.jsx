@@ -1,188 +1,225 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 
 export default function ScheduleForm({ candidates, interviewers, interviews, onSchedule, prefilledSlot }) {
-  const [selectedDept, setSelectedDept] = useState('');
   const [candidateId, setCandidateId] = useState('');
   const [interviewerId, setInterviewerId] = useState('');
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
+  const [panelIds, setPanelIds] = useState([]);
+  
+  // Separate Date, Time, and Duration fields for an easier UI
+  const [selectedDate, setSelectedDate] = useState('2026-08-03');
+  const [selectedTime, setSelectedTime] = useState('10:00');
+  const [duration, setDuration] = useState('60'); // minutes
   const [error, setError] = useState('');
 
-  // NEW: React to selected availability slot changes
+  // Auto-fill form when clicking "+ Select Slot" from AvailabilityViewer
   useEffect(() => {
     if (prefilledSlot) {
-      setSelectedDept(prefilledSlot.department || '');
-      setInterviewerId(prefilledSlot.interviewer_id ? prefilledSlot.interviewer_id.toString() : '');
-      setStartTime(prefilledSlot.start_time || '');
-      setEndTime(prefilledSlot.end_time || '');
-      setError('');
+      setInterviewerId(String(prefilledSlot.interviewer_id));
+      if (prefilledSlot.start_time) {
+        const [d, t] = prefilledSlot.start_time.split('T');
+        setSelectedDate(d);
+        setSelectedTime(t.substring(0, 5));
+      }
+      setPanelIds([]);
     }
   }, [prefilledSlot]);
 
-  const selectedCandidate = useMemo(() => {
-    return candidates.find(c => c.id === parseInt(candidateId, 10));
-  }, [candidates, candidateId]);
+  const selectedLead = interviewers.find(i => String(i.id) === interviewerId);
+  const selectedCandidate = candidates.find(c => String(c.id) === candidateId);
 
-  // AI Recommendation Logic Engine
-  const aiRecommendations = useMemo(() => {
-    if (!selectedCandidate) return new Map();
-
-    const role = (selectedCandidate.role_applied || '').toLowerCase();
-    const scores = new Map();
-
-    interviewers.forEach(mgr => {
-      let score = 70; // Base score
-      const dept = (mgr.department || '').toLowerCase();
-
-      // Department & Role Matching Heuristics
-      if (role.includes('engineer') || role.includes('developer') || role.includes('software')) {
-        if (dept.includes('engineering') || dept.includes('tech') || dept.includes('it')) score += 25;
-      } else if (role.includes('manager') || role.includes('lead') || role.includes('director')) {
-        if (dept.includes('management') || dept.includes('executive') || dept.includes('operations')) score += 25;
-      } else if (role.includes('sales') || role.includes('account') || role.includes('business')) {
-        if (dept.includes('sales') || dept.includes('marketing') || dept.includes('business')) score += 25;
-      }
-
-      // Workload Penalty Heuristic
-      const existingBookings = interviews.filter(i => i.interviewer_id === mgr.id && i.status === 'Scheduled').length;
-      score -= (existingBookings * 10);
-
-      const finalScore = Math.min(Math.max(score, 50), 98);
-      scores.set(mgr.id, finalScore);
-    });
-
-    return scores;
-  }, [selectedCandidate, interviewers, interviews]);
-
-  // Find the single highest scoring AI Recommended Manager ID
-  const bestFitInterviewerId = useMemo(() => {
-    if (aiRecommendations.size === 0) return null;
-    let topId = null;
-    let topScore = -1;
-    aiRecommendations.forEach((score, mgrId) => {
-      if (score > topScore) {
-        topScore = score;
-        topId = mgrId;
-      }
-    });
-    return topId;
-  }, [aiRecommendations]);
-
-  const departments = useMemo(() => {
-    return Array.from(new Set(interviewers.map(i => i.department))).filter(Boolean);
-  }, [interviewers]);
-
-  const filteredInterviewers = useMemo(() => {
-    if (!selectedDept) return interviewers;
-    return interviewers.filter(i => i.department === selectedDept);
-  }, [interviewers, selectedDept]);
-
-  const onSubmit = (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (!candidateId || !interviewerId || !startTime || !endTime) {
-      setError('Validation Failure: All fields are required.');
-      return;
-    }
-
-    const success = onSchedule({ candidateId, interviewerId, startTime, endTime });
-    
-    if (success) {
-      setCandidateId('');
-      setInterviewerId('');
-      setStartTime('');
-      setEndTime('');
-      setSelectedDept('');
+  const handlePanelToggle = (idStr) => {
+    if (panelIds.includes(idStr)) {
+      setPanelIds(panelIds.filter(id => id !== idStr));
     } else {
-      setError('Conflict Error: The chosen interviewer is already booked during this time window.');
+      setPanelIds([...panelIds, idStr]);
     }
   };
 
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!candidateId || !interviewerId || !selectedDate || !selectedTime) {
+      setError('Please fill in all required fields.');
+      return;
+    }
+
+    // Compute ISO start and end timestamps
+    const startIso = `${selectedDate}T${selectedTime}`;
+    const startDateObj = new Date(startIso);
+    const endDateObj = new Date(startDateObj.getTime() + parseInt(duration, 10) * 60000);
+    
+    // Format end time as ISO string YYYY-MM-DDTHH:MM
+    const endIso = endDateObj.toISOString().substring(0, 16);
+
+    const success = onSchedule({
+      candidateId,
+      interviewerId,
+      panelIds,
+      startTime: startIso,
+      endTime: endIso
+    });
+
+    if (!success) {
+      setError('Scheduling conflict! The primary interviewer or one of the panel members is already booked at this time.');
+    } else {
+      setCandidateId('');
+      setInterviewerId('');
+      setPanelIds([]);
+      setError('');
+    }
+  };
+
+  const availablePanelMembers = interviewers.filter(i => String(i.id) !== interviewerId);
+
   return (
     <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-        <h3 style={{ margin: 0 }}>Schedule New Interview</h3>
-        {prefilledSlot && (
-          <div style={{ fontSize: '12px', backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #7dd3fc', padding: '4px 10px', borderRadius: '16px', fontWeight: '600' }}>
-            ⚡ Prefilled from Availability Block
-          </div>
-        )}
-        {selectedCandidate && bestFitInterviewerId && !prefilledSlot && (
-          <div style={{ fontSize: '12px', backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '4px 10px', borderRadius: '16px', fontWeight: '600' }}>
-            🤖 AI Engine Active: Best-Fit Match Calculated
-          </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+        <h2 style={{ margin: 0 }}>Schedule Interview (Panel & Quick Time Pickers)</h2>
+        {selectedLead && (
+          <span className="badge" style={{ backgroundColor: '#e0e7ff', color: '#3730a3', fontSize: '13px', padding: '6px 12px' }}>
+            Department: <strong>{selectedLead.department || 'General'}</strong>
+          </span>
         )}
       </div>
 
-      {error && <p style={{ color: '#ef4444', fontWeight: 'bold', fontSize: '0.9em', margin: '0 0 12px 0' }}>{error}</p>}
-      
-      <form onSubmit={onSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-end' }}>
-        
-        {/* Department Filter */}
-        <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
-          <label>Department Filter</label>
-          <select value={selectedDept} onChange={e => {
-            setSelectedDept(e.target.value);
-            setInterviewerId('');
-          }}>
-            <option value="">All Departments</option>
-            {departments.map(dept => (
-              <option key={dept} value={dept}>{dept}</option>
-            ))}
-          </select>
+      {error && (
+        <div style={{ padding: '10px 14px', backgroundColor: '#fef2f2', color: '#991b1b', borderRadius: '6px', fontSize: '13px', marginBottom: '16px', border: '1px solid #fecaca' }}>
+          ⚠️ {error}
         </div>
+      )}
 
-        {/* Candidate Dropdown */}
-        <div className="form-group" style={{ flex: '1 1 200px', marginBottom: 0 }}>
-          <label>Candidate</label>
-          <select value={candidateId} onChange={e => setCandidateId(e.target.value)}>
-            <option value="">Select Candidate</option>
-            {candidates.map(c => (
-              <option key={c.id} value={c.id}>{c.name} ({c.role_applied})</option>
-            ))}
-          </select>
-        </div>
-
-        {/* Interviewer Dropdown */}
-        <div className="form-group" style={{ flex: '1 1 240px', marginBottom: 0 }}>
-          <label style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Interviewer</span>
-            {selectedCandidate && <span style={{ color: '#2563eb', fontSize: '11px' }}>AI Match Scores On</span>}
+      <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', alignItems: 'end' }}>
+        {/* CANDIDATE SELECT */}
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+            Candidate *
           </label>
-          <select value={interviewerId} onChange={e => setInterviewerId(e.target.value)}>
-            <option value="">Select Interviewer</option>
-            {filteredInterviewers.map(i => {
-              const matchScore = aiRecommendations.get(i.id);
-              const isBestFit = i.id === bestFitInterviewerId;
-              const label = isBestFit && matchScore 
-                ? `⭐ ${i.name} — [AI Rec: ${matchScore}% Match]` 
-                : matchScore 
-                  ? `${i.name} — [${matchScore}% Match]`
-                  : `${i.name} (${i.department})`;
-
-              return (
-                <option key={i.id} value={i.id}>
-                  {label}
-                </option>
-              );
-            })}
+          <select 
+            value={candidateId} 
+            onChange={(e) => setCandidateId(e.target.value)}
+            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          >
+            <option value="">Select Candidate...</option>
+            {candidates.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.role_applied})
+              </option>
+            ))}
           </select>
         </div>
 
-        <div className="form-group" style={{ flex: '1 1 150px', marginBottom: 0 }}>
-          <label>Start Time</label>
-          <input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />
+        {/* PRIMARY INTERVIEWER */}
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+            Lead Interviewer *
+          </label>
+          <select 
+            value={interviewerId} 
+            onChange={(e) => {
+              setInterviewerId(e.target.value);
+              setPanelIds(panelIds.filter(id => id !== e.target.value));
+            }}
+            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          >
+            <option value="">Select Lead...</option>
+            {interviewers.map(i => (
+              <option key={i.id} value={i.id}>
+                {i.name} — [{i.department}]
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="form-group" style={{ flex: '1 1 150px', marginBottom: 0 }}>
-          <label>End Time</label>
-          <input type="datetime-local" value={endTime} onChange={e => setEndTime(e.target.value)} />
+        {/* DATE SELECTOR */}
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+            Date *
+          </label>
+          <input 
+            type="date" 
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          />
         </div>
 
-        <div style={{ flex: '0 0 auto', height: '42px' }}>
-          <button type="submit" className="btn-primary" style={{ height: '100%', padding: '0 24px' }}>
-            Book Slot
+        {/* TIME SLOT SELECTOR DROPDOWN */}
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+            Start Time *
+          </label>
+          <select
+            value={selectedTime}
+            onChange={(e) => setSelectedTime(e.target.value)}
+            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          >
+            <option value="08:00">08:00 AM</option>
+            <option value="09:00">09:00 AM</option>
+            <option value="10:00">10:00 AM</option>
+            <option value="11:00">11:00 AM</option>
+            <option value="12:00">12:00 PM</option>
+            <option value="13:00">01:00 PM</option>
+            <option value="14:00">02:00 PM</option>
+            <option value="15:00">03:00 PM</option>
+            <option value="16:00">04:00 PM</option>
+            <option value="17:00">05:00 PM</option>
+          </select>
+        </div>
+
+        {/* DURATION SELECTOR */}
+        <div>
+          <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+            Duration *
+          </label>
+          <select
+            value={duration}
+            onChange={(e) => setDuration(e.target.value)}
+            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+          >
+            <option value="30">30 minutes</option>
+            <option value="45">45 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="90">1.5 hours</option>
+          </select>
+        </div>
+
+        {/* PANEL SELECTION & SUBMIT */}
+        <div style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
+          {interviewerId && availablePanelMembers.length > 0 && (
+            <div style={{ marginBottom: '16px', padding: '12px', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+              <span style={{ fontSize: '12px', fontWeight: '600', color: '#475569', display: 'block', marginBottom: '8px' }}>
+                Additional Panel Members (Optional):
+              </span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                {availablePanelMembers.map(m => (
+                  <label key={m.id} style={{ fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <input 
+                      type="checkbox"
+                      value={String(m.id)}
+                      checked={panelIds.includes(String(m.id))}
+                      onChange={() => handlePanelToggle(String(m.id))}
+                    />
+                    {m.name} <span style={{ color: '#64748b', fontSize: '11px' }}>({m.department})</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <button 
+            type="submit" 
+            style={{ 
+              backgroundColor: '#2563eb', 
+              color: 'white', 
+              padding: '10px 20px', 
+              borderRadius: '6px', 
+              border: 'none', 
+              fontWeight: '600', 
+              cursor: 'pointer' 
+            }}
+          >
+            Confirm & Schedule Panel Interview
           </button>
         </div>
       </form>

@@ -117,19 +117,33 @@ export default function App() {
     localStorage.setItem('smart_recruiter_interviews', JSON.stringify(interviews));
   }, [interviews]);
 
-  const handleScheduleSubmit = ({ candidateId, interviewerId, startTime, endTime }) => {
+const handleScheduleSubmit = ({ candidateId, interviewerId, panelIds = [], startTime, endTime }) => {
     const start = new Date(startTime);
     const end = new Date(endTime);
 
+    const allAssignedIds = [parseInt(interviewerId, 10), ...panelIds.map(id => parseInt(id, 10))];
+
+    // Check conflict against active interviews for ANY assigned participant
     const hasConflict = interviews.some(interview => {
-      if (interview.interviewer_id === parseInt(interviewerId, 10) && interview.status === 'Scheduled') {
+      if (interview.status === 'Scheduled') {
         const interviewStart = new Date(interview.start_time);
         const interviewEnd = new Date(interview.end_time);
-        return (
+
+        // Get list of participants in this scheduled interview
+        const existingParticipants = [
+          interview.interviewer_id,
+          ...(interview.panel_members ? interview.panel_members.map(p => p.id) : [])
+        ];
+
+        // Check if any interviewer overlaps in time
+        const participantOverlap = allAssignedIds.some(id => existingParticipants.includes(id));
+        const timeOverlap = (
           (start <= interviewStart && end > interviewStart) || 
           (start < interviewEnd && end >= interviewEnd) ||
           (interviewStart <= start && interviewEnd >= end)
         );
+
+        return participantOverlap && timeOverlap;
       }
       return false;
     });
@@ -138,6 +152,7 @@ export default function App() {
 
     const selectedCandidate = candidates.find(c => c.id === parseInt(candidateId, 10));
     const selectedInterviewer = interviewers.find(i => i.id === parseInt(interviewerId, 10));
+    const selectedPanel = interviewers.filter(i => panelIds.includes(String(i.id)));
 
     const newInterview = {
       id: interviews.length + 1,
@@ -148,6 +163,7 @@ export default function App() {
       interviewer_id: selectedInterviewer.id,
       interviewer_name: selectedInterviewer.name,
       department: selectedInterviewer.department,
+      panel_members: selectedPanel.map(p => ({ id: p.id, name: p.name, department: p.department })),
       start_time: startTime,
       end_time: endTime,
       status: 'Scheduled'

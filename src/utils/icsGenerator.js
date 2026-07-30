@@ -1,58 +1,49 @@
-/**
- * Formats a Date object or ISO string into UTC format required by iCalendar (YYYYMMDDTHHMMSSZ)
- */
-function formatToICSDate(dateString) {
-  const date = new Date(dateString);
-  return date.toISOString().replace(/-|:|\.\d\d\d/g, '');
-}
+export function generateICSContent(interview) {
+  const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toISOString().replace(/-|:|\.\d+/g, '');
+  };
 
-/**
- * Generates and triggers a browser download for a .ics calendar file
- */
-export function downloadICSFile(interview) {
-  const {
-    candidate_name,
-    candidate_email,
-    interviewer_name,
-    role_applied,
-    start_time,
-    end_time,
-    department
-  } = interview;
+  const startFormatted = formatDate(interview.start_time);
+  const endFormatted = formatDate(interview.end_time);
+  const nowFormatted = formatDate(new Date().toISOString());
 
-  const formattedStart = formatToICSDate(start_time);
-  const formattedEnd = formatToICSDate(end_time);
-  const now = formatToICSDate(new Date());
+  const panelNames = interview.panel_members && interview.panel_members.length > 0
+    ? `\nPanel Members: ${interview.panel_members.map(p => p.name).join(', ')}`
+    : '';
 
-  const summary = `Interview: ${candidate_name} x ${interviewer_name} (${role_applied})`;
-  const description = `Scheduled Interview Details:\\n\\nCandidate: ${candidate_name} (${candidate_email})\\nRole: ${role_applied}\\nInterviewer: ${interviewer_name}\\nDepartment: ${department || 'General'}`;
+  const summary = `Interview: ${interview.candidate_name} - ${interview.role_applied}`;
+  const description = `Scheduled interview for ${interview.candidate_name}.\nLead Interviewer: ${interview.interviewer_name}${panelNames}\nDepartment: ${interview.department || 'General'}`;
 
-  const icsContent = [
+  return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//SmartRecruit//Recruiting Workspace//EN',
+    'PRODID:-//SmartRecruiter//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:REQUEST',
     'BEGIN:VEVENT',
-    `UID:interview-${interview.id}-${Date.now()}@smartrecruit.com`,
-    `DTSTAMP:${now}`,
-    `DTSTART:${formattedStart}`,
-    `DTEND:${formattedEnd}`,
+    `UID:interview-${interview.id}-${Date.now()}@smartrecruiter.com`,
+    `DTSTAMP:${nowFormatted}`,
+    `DTSTART:${startFormatted}`,
+    `DTEND:${endFormatted}`,
     `SUMMARY:${summary}`,
-    `DESCRIPTION:${description}`,
+    `DESCRIPTION:${description.replace(/\n/g, '\\n')}`,
     'STATUS:CONFIRMED',
-    'ORGANIZER;CN=Recruiting Coordinator:mailto:recruiting@company.com',
-    `ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=${candidate_name}:mailto:${candidate_email}`,
     'END:VEVENT',
     'END:VCALENDAR'
   ].join('\r\n');
+}
 
-  // Create a Blob and trigger download
-  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+export function downloadICSFile(interview) {
+  const content = generateICSContent(interview);
+  const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
+  const url = window.URL.createObjectURL(blob);
+  
   const link = document.createElement('a');
-  link.href = window.URL.createObjectURL(blob);
-  link.setAttribute('download', `interview_${candidate_name.replace(/\s+/g, '_')}.ics`);
+  link.href = url;
+  link.setAttribute('download', `interview_${interview.candidate_name.replace(/\s+/g, '_')}.ics`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
 }
