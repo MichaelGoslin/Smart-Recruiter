@@ -3,7 +3,31 @@ import Dashboard from './dashboard';
 
 const STORAGE_KEY = 'smart_recruiter_interviews_v1';
 
-// Robust CSV parser supporting quotes and line breaks
+// Generate standard 30-minute time options throughout the workday
+const TIME_SLOTS = [
+  '08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM',
+  '11:00 AM', '11:30 AM', '12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM',
+  '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM',
+  '05:00 PM', '05:30 PM', '06:00 PM'
+];
+
+// Helper to convert selected Date + 12-Hour Time to ISO string
+function convertToISO(dateStr, timeStr) {
+  if (!dateStr || !timeStr) return new Date().toISOString();
+  
+  const [time, modifier] = timeStr.split(' ');
+  let [hours, minutes] = time.split(':').map(Number);
+
+  if (modifier === 'PM' && hours < 12) hours += 12;
+  if (modifier === 'AM' && hours === 12) hours = 0;
+
+  const paddedHours = String(hours).padStart(2, '0');
+  const paddedMinutes = String(minutes).padStart(2, '0');
+
+  return `${dateStr}T${paddedHours}:${paddedMinutes}:00`;
+}
+
+// Robust CSV parser
 function parseCSV(csvText) {
   const lines = csvText.trim().split(/\r?\n/);
   if (lines.length < 2) return [];
@@ -46,7 +70,6 @@ function parseCSV(csvText) {
   });
 }
 
-// Dynamic header value getter
 function getVal(row, ...keys) {
   if (!row) return '';
   for (const key of keys) {
@@ -62,15 +85,15 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
 
-  // Form State for New Schedule
+  // Split Form State for cleaner input UX
   const [formData, setFormData] = useState({
     candidate_id: '',
     interviewer_id: '',
-    start_time: '',
-    end_time: ''
+    interview_date: new Date().toISOString().split('T')[0],
+    start_time: '10:00 AM',
+    end_time: '11:00 AM'
   });
 
-  // Load CSV files and merge
   const loadDataFromCSV = () => {
     setIsLoading(true);
     Promise.all([
@@ -86,7 +109,6 @@ export default function App() {
         setCandidates(rawCandidates);
         setInterviewers(rawInterviewers);
 
-        // Build lookup maps
         const candidateMap = new Map();
         rawCandidates.forEach((c) => {
           const id = getVal(c, 'id', 'candidateid', 'candid');
@@ -99,7 +121,6 @@ export default function App() {
           if (id) interviewerMap.set(id, i);
         });
 
-        // Merge relational interviews with candidates and interviewers
         const merged = rawInterviews.map((item, idx) => {
           const candId = getVal(item, 'candidateid', 'candidate');
           const intId = getVal(item, 'interviewerid', 'interviewer');
@@ -136,7 +157,6 @@ export default function App() {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
           setInterviews(parsed);
-          // Still fetch candidates & interviewers for dropdown population
           Promise.all([
             fetch('/candidates.csv').then((res) => (res.ok ? res.text() : '')),
             fetch('/interviewers.csv').then((res) => (res.ok ? res.text() : ''))
@@ -160,16 +180,18 @@ export default function App() {
     }
   }, [interviews, isLoading]);
 
-  // Handle Form Submission for New Interview
   const handleCreateInterview = (e) => {
     e.preventDefault();
-    if (!formData.candidate_id || !formData.interviewer_id || !formData.start_time) {
-      alert('Please fill out Candidate, Interviewer, and Start Time.');
+    if (!formData.candidate_id || !formData.interviewer_id || !formData.interview_date) {
+      alert('Please fill out Candidate, Interviewer, and Date.');
       return;
     }
 
     const candidateObj = candidates.find((c) => getVal(c, 'id', 'candidateid', 'candid') === formData.candidate_id) || {};
     const interviewerObj = interviewers.find((i) => getVal(i, 'id', 'interviewerid', 'intid') === formData.interviewer_id) || {};
+
+    const startISO = convertToISO(formData.interview_date, formData.start_time);
+    const endISO = convertToISO(formData.interview_date, formData.end_time);
 
     const newInterview = {
       id: `int-${Date.now()}`,
@@ -180,14 +202,20 @@ export default function App() {
       role_applied: getVal(candidateObj, 'role', 'roleapplied', 'jobtitle') || 'General Role',
       interviewer_name: getVal(interviewerObj, 'name', 'interviewername', 'fullname') || 'Selected Interviewer',
       department: getVal(interviewerObj, 'department', 'dept') || 'Engineering',
-      start_time: formData.start_time,
-      end_time: formData.end_time || formData.start_time,
+      start_time: startISO,
+      end_time: endISO,
       status: 'Scheduled'
     };
 
     setInterviews((prev) => [newInterview, ...prev]);
     setShowScheduleModal(false);
-    setFormData({ candidate_id: '', interviewer_id: '', start_time: '', end_time: '' });
+    setFormData({
+      candidate_id: '',
+      interviewer_id: '',
+      interview_date: new Date().toISOString().split('T')[0],
+      start_time: '10:00 AM',
+      end_time: '11:00 AM'
+    });
   };
 
   const handleCancelInterview = (id) => {
@@ -337,24 +365,46 @@ export default function App() {
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px' }}>Start Time</label>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px' }}>Date</label>
                 <input
-                  type="datetime-local"
-                  value={formData.start_time}
-                  onChange={(e) => setFormData({ ...formData, start_time: e.target.value })}
+                  type="date"
+                  value={formData.interview_date}
+                  onChange={(e) => setFormData({ ...formData, interview_date: e.target.value })}
                   style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                   required
                 />
               </div>
 
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px' }}>End Time</label>
-                <input
-                  type="datetime-local"
-                  value={formData.end_time}
-                  onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
-                  style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px' }}>Start Time</label>
+                  <select
+                    value={formData.start_time}
+                    onChange={(e) => setFormData({ ...formData, start_time: e.target.value })}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                  >
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px' }}>End Time</label>
+                  <select
+                    value={formData.end_time}
+                    onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
+                    style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                  >
+                    {TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>
+                        {slot}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px' }}>
