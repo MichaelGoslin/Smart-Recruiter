@@ -1,0 +1,4 @@
+id,candidate_name,candidate_email,role_applied,department,interviewer_name,start_time,end_time,status
+int-101,Sarah Jenkins,sarah.j@example.com,Senior Frontend Engineer,Engineering,Alex Rivera,2026-08-03T10:00:00,2026-08-03T11:00:00,Scheduled
+int-102,Michael Chang,m.chang@example.com,Product Designer,Design,Jessica Taylor,2026-08-04T14:00:00,2026-08-04T15:00:00,Scheduled
+int-103,Priya Sharma,priya.s@example.com,Backend Developer,Engineering,Alex Rivera,2026-08-05T09:00:00,2026-08-05T10:00:00,Completed

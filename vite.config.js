@@ -1,13 +1,20 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  build: {
-    // Explicitly tells Vite 8 and Rolldown to turn off CSS minification entirely
-    cssMinify: false
+  optimizeDeps: {
+    include: [
+      '@fullcalendar/react',
+      '@fullcalendar/daygrid',
+      '@fullcalendar/timegrid',
+      '@fullcalendar/interaction'
+    ]
   },
   server: {
-    port: 3000
+    watch: {
+      ignored: ['**/*.txt', '**/.git/**']
+    }
   }
 })
