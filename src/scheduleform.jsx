@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
 export default function ScheduleForm({ candidates, interviewers, interviews, onSchedule, prefilledSlot }) {
   const [candidateId, setCandidateId] = useState('');
@@ -8,7 +8,7 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
   const [selectedDate, setSelectedDate] = useState('2026-08-03');
   const [selectedTime, setSelectedTime] = useState('10:00');
   const [duration, setDuration] = useState('60'); // minutes
-  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
 
   // Auto-fill form when clicking "+ Select Slot" from AvailabilityViewer
   useEffect(() => {
@@ -25,6 +25,76 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
 
   const selectedLead = interviewers.find(i => String(i.id) === String(interviewerId));
 
+  // Compute proposed start and end ISO strings
+  const proposedStart = `${selectedDate}T${selectedTime}`;
+  const proposedEnd = useMemo(() => {
+    const startDateObj = new Date(proposedStart);
+    const endDateObj = new Date(startDateObj.getTime() + parseInt(duration, 10) * 60000);
+    return endDateObj.toISOString().substring(0, 16);
+  }, [proposedStart, duration]);
+
+  // LIVE CONFLICT DETECTION LOGIC
+  const conflicts = useMemo(() => {
+    if (!selectedDate || !selectedTime) return [];
+
+    const conflictList = [];
+    const proposedStartMs = new Date(proposedStart).getTime();
+    const proposedEndMs = new Date(proposedEnd).getTime();
+
+    // Active scheduled interviews only
+    const activeBookings = interviews.filter(i => i.status === 'Scheduled');
+
+    activeBookings.forEach(booking => {
+      const bStartMs = new Date(booking.start_time).getTime();
+      const bEndMs = new Date(booking.end_time).getTime();
+
+      // Check time overlap: (StartA < EndB) AND (EndA > StartB)
+      const hasTimeOverlap = proposedStartMs < bEndMs && proposedEndMs > bStartMs;
+
+      if (hasTimeOverlap) {
+        const formattedTime = `${new Date(booking.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${new Date(booking.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+
+        // 1. Check Lead Interviewer Conflict
+        if (interviewerId && String(booking.interviewer_id) === String(interviewerId)) {
+          conflictList.push({
+            person: booking.interviewer_name,
+            role: 'Lead Interviewer',
+            time: formattedTime,
+            candidate: booking.candidate_name
+          });
+        }
+
+        // 2. Check if Lead is booked as a Panel Member elsewhere
+        if (interviewerId && booking.panel_members?.some(p => String(p.id) === String(interviewerId))) {
+          conflictList.push({
+            person: selectedLead?.name || 'Selected Lead',
+            role: 'Panelist in another session',
+            time: formattedTime,
+            candidate: booking.candidate_name
+          });
+        }
+
+        // 3. Check Selected Panel Members Conflicts
+        panelIds.forEach(pId => {
+          const panelistObj = interviewers.find(i => String(i.id) === String(pId));
+          const isLeadInBooking = String(booking.interviewer_id) === String(pId);
+          const isPanelInBooking = booking.panel_members?.some(p => String(p.id) === String(pId));
+
+          if (isLeadInBooking || isPanelInBooking) {
+            conflictList.push({
+              person: panelistObj?.name || `Panelist #${pId}`,
+              role: 'Panel Member',
+              time: formattedTime,
+              candidate: booking.candidate_name
+            });
+          }
+        });
+      }
+    });
+
+    return conflictList;
+  }, [proposedStart, proposedEnd, interviewerId, panelIds, interviews, selectedLead, interviewers, selectedDate, selectedTime]);
+
   const handlePanelToggle = (idStr) => {
     if (panelIds.includes(idStr)) {
       setPanelIds(panelIds.filter(id => id !== idStr));
@@ -35,37 +105,38 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    setError('');
+    setFormError('');
 
-    if (!candidateId || !interviewerId || !selectedDate || !selectedTime) {
-      setError('Please fill in all required fields.');
+    if (conflicts.length > 0) {
+      setFormError('Cannot schedule due to active time conflicts.');
       return;
     }
 
-    const startIso = `${selectedDate}T${selectedTime}`;
-    const startDateObj = new Date(startIso);
-    const endDateObj = new Date(startDateObj.getTime() + parseInt(duration, 10) * 60000);
-    const endIso = endDateObj.toISOString().substring(0, 16);
+    if (!candidateId || !interviewerId || !selectedDate || !selectedTime) {
+      setFormError('Please fill in all required fields.');
+      return;
+    }
 
     const success = onSchedule({
       candidateId,
       interviewerId,
       panelIds,
-      startTime: startIso,
-      endTime: endIso
+      startTime: proposedStart,
+      endTime: proposedEnd
     });
 
     if (!success) {
-      setError('Scheduling conflict! The primary interviewer or one of the panel members is already booked at this time.');
+      setFormError('Scheduling conflict detected during processing.');
     } else {
       setCandidateId('');
       setInterviewerId('');
       setPanelIds([]);
-      setError('');
+      setFormError('');
     }
   };
 
   const availablePanelMembers = interviewers.filter(i => String(i.id) !== String(interviewerId));
+  const hasConflict = conflicts.length > 0;
 
   return (
     <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
@@ -78,9 +149,26 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
         )}
       </div>
 
-      {error && (
+      {/* FORM VALIDATION ERROR */}
+      {formError && (
         <div style={{ padding: '10px 14px', backgroundColor: '#fef2f2', color: '#991b1b', borderRadius: '6px', fontSize: '13px', marginBottom: '16px', border: '1px solid #fecaca' }}>
-          ⚠️ {error}
+          ⚠️ {formError}
+        </div>
+      )}
+
+      {/* LIVE DOUBLE-BOOKING CONFLICT WARNING BANNER */}
+      {hasConflict && (
+        <div style={{ padding: '12px 16px', backgroundColor: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '8px', marginBottom: '20px' }}>
+          <div style={{ fontWeight: '700', color: '#be123c', fontSize: '13px', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            ⛔ Double-Booking Conflict Detected
+          </div>
+          <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '12px', color: '#9f1239' }}>
+            {conflicts.map((c, idx) => (
+              <li key={idx} style={{ marginBottom: '4px' }}>
+                <strong>{c.person}</strong> ({c.role}) is already scheduled with candidate <em>{c.candidate}</em> from <strong>{c.time}</strong>.
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -209,17 +297,19 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
 
           <button 
             type="submit" 
+            disabled={hasConflict}
             style={{ 
-              backgroundColor: '#2563eb', 
+              backgroundColor: hasConflict ? '#94a3b8' : '#2563eb', 
               color: 'white', 
               padding: '10px 20px', 
               borderRadius: '6px', 
               border: 'none', 
               fontWeight: '600', 
-              cursor: 'pointer' 
+              cursor: hasConflict ? 'not-allowed' : 'pointer',
+              transition: 'background-color 0.2s ease'
             }}
           >
-            Confirm & Schedule Interview
+            {hasConflict ? '⚠️ Resolve Conflicts to Schedule' : 'Confirm & Schedule Interview'}
           </button>
         </div>
       </form>
