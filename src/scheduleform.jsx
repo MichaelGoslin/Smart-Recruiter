@@ -5,7 +5,6 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
   const [interviewerId, setInterviewerId] = useState('');
   const [panelIds, setPanelIds] = useState([]);
   
-  // Separate Date, Time, and Duration fields for an easier UI
   const [selectedDate, setSelectedDate] = useState('2026-08-03');
   const [selectedTime, setSelectedTime] = useState('10:00');
   const [duration, setDuration] = useState('60'); // minutes
@@ -14,18 +13,17 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
   // Auto-fill form when clicking "+ Select Slot" from AvailabilityViewer
   useEffect(() => {
     if (prefilledSlot) {
-      setInterviewerId(String(prefilledSlot.interviewer_id));
+      if (prefilledSlot.interviewer_id) setInterviewerId(String(prefilledSlot.interviewer_id));
       if (prefilledSlot.start_time) {
         const [d, t] = prefilledSlot.start_time.split('T');
-        setSelectedDate(d);
-        setSelectedTime(t.substring(0, 5));
+        if (d) setSelectedDate(d);
+        if (t) setSelectedTime(t.substring(0, 5));
       }
       setPanelIds([]);
     }
   }, [prefilledSlot]);
 
-  const selectedLead = interviewers.find(i => String(i.id) === interviewerId);
-  const selectedCandidate = candidates.find(c => String(c.id) === candidateId);
+  const selectedLead = interviewers.find(i => String(i.id) === String(interviewerId));
 
   const handlePanelToggle = (idStr) => {
     if (panelIds.includes(idStr)) {
@@ -44,12 +42,9 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
       return;
     }
 
-    // Compute ISO start and end timestamps
     const startIso = `${selectedDate}T${selectedTime}`;
     const startDateObj = new Date(startIso);
     const endDateObj = new Date(startDateObj.getTime() + parseInt(duration, 10) * 60000);
-    
-    // Format end time as ISO string YYYY-MM-DDTHH:MM
     const endIso = endDateObj.toISOString().substring(0, 16);
 
     const success = onSchedule({
@@ -70,12 +65,12 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
     }
   };
 
-  const availablePanelMembers = interviewers.filter(i => String(i.id) !== interviewerId);
+  const availablePanelMembers = interviewers.filter(i => String(i.id) !== String(interviewerId));
 
   return (
     <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        <h2 style={{ margin: 0 }}>Schedule Interview (Panel & Quick Time Pickers)</h2>
+        <h2 style={{ margin: 0 }}>Schedule Interview</h2>
         {selectedLead && (
           <span className="badge" style={{ backgroundColor: '#e0e7ff', color: '#3730a3', fontSize: '13px', padding: '6px 12px' }}>
             Department: <strong>{selectedLead.department || 'General'}</strong>
@@ -114,18 +109,23 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
           <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
             Lead Interviewer *
           </label>
-          <select 
-            value={interviewerId} 
-            onChange={(e) => {
-              setInterviewerId(e.target.value);
-              setPanelIds(panelIds.filter(id => id !== e.target.value));
+          <select
+            value={interviewerId}
+            onChange={(e) => setInterviewerId(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              fontSize: '14px',
+              backgroundColor: '#ffffff',
+              color: '#0f172a'
             }}
-            style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
           >
-            <option value="">Select Lead...</option>
-            {interviewers.map(i => (
-              <option key={i.id} value={i.id}>
-                {i.name} — [{i.department}]
+            <option value="">-- Select Lead Interviewer --</option>
+            {interviewers.map((interviewer) => (
+              <option key={interviewer.id} value={interviewer.id}>
+                {interviewer.name} ({interviewer.department || 'General'})
               </option>
             ))}
           </select>
@@ -144,7 +144,7 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
           />
         </div>
 
-        {/* TIME SLOT SELECTOR DROPDOWN */}
+        {/* TIME SELECTOR */}
         <div>
           <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
             Start Time *
@@ -219,7 +219,7 @@ export default function ScheduleForm({ candidates, interviewers, interviews, onS
               cursor: 'pointer' 
             }}
           >
-            Confirm & Schedule Panel Interview
+            Confirm & Schedule Interview
           </button>
         </div>
       </form>
