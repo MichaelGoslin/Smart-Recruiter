@@ -1,19 +1,41 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { downloadICSFile } from './utils/icsGenerator';
 
 export default function Dashboard({ interviews = [], onCancel, onStatusChange }) {
-  const [viewMode, setViewMode] = useState('table'); // 'table' or 'calendar'
+  const [viewMode, setViewMode] = useState('table');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDept, setSelectedDept] = useState('All');
   const [emailModalInterview, setEmailModalInterview] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [activeMenuId, setActiveMenuId] = useState(null);
 
-  // Time slots for grid view
+  const menuRef = useRef(null);
+
   const timeSlots = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'];
   const days = ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'];
 
-  // Extract unique departments for filter
+  // Close row action dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setActiveMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Compute Summary Statistics Metrics
+  const stats = useMemo(() => {
+    return {
+      total: interviews.length,
+      scheduled: interviews.filter(i => i.status === 'Scheduled').length,
+      completed: interviews.filter(i => i.status === 'Completed').length,
+      cancelled: interviews.filter(i => i.status === 'Cancelled').length
+    };
+  }, [interviews]);
+
   const departments = useMemo(() => {
     const depts = new Set();
     interviews.forEach((i) => {
@@ -22,7 +44,6 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
     return ['All', ...Array.from(depts)];
   }, [interviews]);
 
-  // Filtered interviews list
   const filteredInterviews = useMemo(() => {
     return interviews.filter((item) => {
       const matchesSearch =
@@ -43,14 +64,10 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
 
   const activeInterviews = filteredInterviews.filter((item) => item.status !== 'Cancelled');
 
-  // Helper to generate template body text
   const generateEmailBody = (item) => {
     if (!item) return '';
     const formattedDate = new Date(item.start_time).toLocaleDateString(undefined, {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric'
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
     });
     const formattedTime = `${new Date(item.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${new Date(item.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     const panelNames = item.panel_members?.map(p => p.name).join(', ') || 'None';
@@ -84,17 +101,36 @@ Smart Recruiter`;
   };
 
   return (
-    <div className="card" style={{ width: '100%', boxSizing: 'border-box', position: 'relative' }}>
-      {/* Header & View Switcher */}
+    <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
+      {/* EXECUTIVE METRICS BANNER */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+        <div style={{ padding: '12px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Total Calls</div>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0f172a' }}>{stats.total}</div>
+        </div>
+        <div style={{ padding: '12px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: '600', color: '#0369a1', textTransform: 'uppercase' }}>Scheduled</div>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: '#0284c7' }}>{stats.scheduled}</div>
+        </div>
+        <div style={{ padding: '12px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: '600', color: '#15803d', textTransform: 'uppercase' }}>Completed</div>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: '#16a34a' }}>{stats.completed}</div>
+        </div>
+        <div style={{ padding: '12px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: '600', color: '#b91c1c', textTransform: 'uppercase' }}>Cancelled</div>
+          <div style={{ fontSize: '20px', fontWeight: '700', color: '#dc2626' }}>{stats.cancelled}</div>
+        </div>
+      </div>
+
+      {/* HEADER & VIEW TOGGLE */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ margin: 0 }}>Scheduled Interviews Dashboard</h2>
+          <h2 style={{ margin: 0, fontSize: '18px' }}>Scheduled Interviews</h2>
           <span style={{ fontSize: '12px', color: '#64748b' }}>
-            Showing {filteredInterviews.length} of {interviews.length} interviews
+            Showing {filteredInterviews.length} of {interviews.length} entries
           </span>
         </div>
 
-        {/* View Mode Toggle Switch */}
         <div style={{ display: 'flex', gap: '4px', backgroundColor: '#f1f5f9', padding: '4px', borderRadius: '8px' }}>
           <button
             type="button"
@@ -133,143 +169,181 @@ Smart Recruiter`;
         </div>
       </div>
 
-      {/* FILTER BAR */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '20px', padding: '12px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+      {/* FILTERS TOOLBAR */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px', marginBottom: '16px', padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Search</label>
           <input
             type="text"
-            placeholder="Search candidate, lead, role..."
+            placeholder="🔍 Search candidate, interviewer..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ padding: '7px 10px', fontSize: '13px' }}
+            style={{ padding: '6px 10px', fontSize: '12px' }}
           />
         </div>
-
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Status Filter</label>
-          <select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} style={{ padding: '7px 10px', fontSize: '13px' }}>
+          <select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} style={{ padding: '6px 10px', fontSize: '12px' }}>
             <option value="All">All Statuses</option>
             <option value="Scheduled">Scheduled</option>
             <option value="Completed">Completed</option>
             <option value="Cancelled">Cancelled</option>
           </select>
         </div>
-
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Department Filter</label>
-          <select value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)} style={{ padding: '7px 10px', fontSize: '13px' }}>
+          <select value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)} style={{ padding: '6px 10px', fontSize: '12px' }}>
             {departments.map((dept) => (
               <option key={dept} value={dept}>{dept === 'All' ? 'All Departments' : dept}</option>
             ))}
           </select>
         </div>
-
         {(searchTerm || selectedStatus !== 'All' || selectedDept !== 'All') && (
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm('');
-                setSelectedStatus('All');
-                setSelectedDept('All');
-              }}
-              style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '7px 12px', fontSize: '12px', width: '100%' }}
-            >
-              Clear Filters
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchTerm('');
+              setSelectedStatus('All');
+              setSelectedDept('All');
+            }}
+            style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '6px 10px', fontSize: '12px' }}
+          >
+            Reset Filters
+          </button>
         )}
       </div>
 
       {filteredInterviews.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '32px 16px', color: '#64748b' }}>
-          <p style={{ margin: 0, fontSize: '14px' }}>No interviews match the current search filters.</p>
+          <p style={{ margin: 0, fontSize: '14px' }}>No interviews match current filters.</p>
         </div>
       ) : (
         <>
-          {/* TABLE VIEW */}
+          {/* DECLUTTERED TABLE VIEW */}
           {viewMode === 'table' && (
-            <div className="table-wrapper">
-              <table>
+            <div className="table-wrapper" style={{ overflowX: 'visible' }}>
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                 <thead>
-                  <tr>
-                    <th>Candidate Details</th>
-                    <th>Role Target</th>
-                    <th>Department</th>
-                    <th>Assigned Lead</th>
-                    <th>Date & Time Window</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
+                    <th style={{ padding: '10px' }}>Candidate</th>
+                    <th style={{ padding: '10px' }}>Role / Dept</th>
+                    <th style={{ padding: '10px' }}>Lead Interviewer</th>
+                    <th style={{ padding: '10px' }}>Scheduled Window</th>
+                    <th style={{ padding: '10px' }}>Status</th>
+                    <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredInterviews.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <div style={{ fontWeight: '600', color: 'var(--text-main)' }}>{item.candidate_name}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{item.candidate_email}</div>
-                      </td>
-                      <td><span style={{ color: 'var(--text-main)', fontWeight: '500' }}>{item.role_applied}</span></td>
-                      <td>
-                        <span className="badge" style={{ backgroundColor: '#e2e8f0', color: '#334155' }}>
-                          {item.department || 'General'}
-                        </span>
-                      </td>
-                      <td><div style={{ color: 'var(--text-main)' }}>{item.interviewer_name}</div></td>
-                      <td>
-                        <div style={{ fontWeight: '500' }}>
-                          {new Date(item.start_time).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                        </div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                          {new Date(item.start_time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </td>
-                      <td>
-                        <select
-                          value={item.status}
-                          onChange={(e) => onStatusChange && onStatusChange(item.id, e.target.value)}
-                          className={`badge badge-${item.status.toLowerCase()}`}
-                          style={{ border: 'none', cursor: 'pointer', fontSize: '11px', fontWeight: '600', padding: '4px 8px', borderRadius: '12px', width: 'auto' }}
-                        >
-                          <option value="Scheduled">Scheduled</option>
-                          <option value="Completed">Completed</option>
-                          <option value="Cancelled">Cancelled</option>
-                        </select>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', alignItems: 'center' }}>
-                          {item.status === 'Scheduled' && (
-                            <>
-                              <button 
+                  {filteredInterviews.map((item) => {
+                    const isMenuOpen = activeMenuId === item.id;
+
+                    return (
+                      <tr key={item.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        {/* Candidate Stack */}
+                        <td style={{ padding: '10px' }}>
+                          <div style={{ fontWeight: '600', color: '#0f172a' }}>{item.candidate_name}</div>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>{item.candidate_email}</div>
+                        </td>
+
+                        {/* Role & Department */}
+                        <td style={{ padding: '10px' }}>
+                          <div style={{ fontWeight: '500', color: '#334155' }}>{item.role_applied}</div>
+                          <span style={{ fontSize: '10px', color: '#475569', backgroundColor: '#f1f5f9', padding: '2px 6px', borderRadius: '4px', display: 'inline-block', marginTop: '2px' }}>
+                            {item.department || 'General'}
+                          </span>
+                        </td>
+
+                        {/* Interviewer */}
+                        <td style={{ padding: '10px', color: '#0f172a', fontWeight: '500' }}>
+                          {item.interviewer_name}
+                        </td>
+
+                        {/* Stacked Date & Time */}
+                        <td style={{ padding: '10px' }}>
+                          <div style={{ fontWeight: '500', color: '#0f172a', fontSize: '12px' }}>
+                            {new Date(item.start_time).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>
+                            {new Date(item.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        </td>
+
+                        {/* Inline Status Badge */}
+                        <td style={{ padding: '10px' }}>
+                          <select
+                            value={item.status}
+                            onChange={(e) => onStatusChange && onStatusChange(item.id, e.target.value)}
+                            className={`badge badge-${item.status.toLowerCase()}`}
+                            style={{ border: 'none', cursor: 'pointer', fontSize: '11px', fontWeight: '600', padding: '3px 8px', borderRadius: '12px' }}
+                          >
+                            <option value="Scheduled">Scheduled</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                          </select>
+                        </td>
+
+                        {/* ACTION DROPDOWN MENU */}
+                        <td style={{ padding: '10px', textAlign: 'right', position: 'relative' }}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveMenuId(isMenuOpen ? null : item.id)}
+                            style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', color: '#475569', padding: '4px 8px', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}
+                          >
+                            •••
+                          </button>
+
+                          {isMenuOpen && (
+                            <div
+                              ref={menuRef}
+                              style={{
+                                position: 'absolute',
+                                right: '10px',
+                                top: '38px',
+                                backgroundColor: '#ffffff',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
+                                zIndex: 50,
+                                minWidth: '150px',
+                                overflow: 'hidden',
+                                textAlign: 'left'
+                              }}
+                            >
+                              <button
                                 type="button"
-                                onClick={() => setEmailModalInterview(item)}
-                                style={{ backgroundColor: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', padding: '5px 8px', fontSize: '12px', borderRadius: '6px' }}
-                                title="Generate Candidate Email Draft"
+                                onClick={() => {
+                                  setEmailModalInterview(item);
+                                  setActiveMenuId(null);
+                                }}
+                                style={{ width: '100%', padding: '8px 12px', fontSize: '12px', backgroundColor: 'transparent', color: '#334155', border: 'none', justifyContent: 'flex-start', borderBottom: '1px solid #f1f5f9' }}
                               >
-                                ✉️ Email Draft
+                                ✉️ Draft Email
                               </button>
-                              <button 
+                              <button
                                 type="button"
-                                onClick={() => downloadICSFile(item)}
-                                style={{ backgroundColor: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', padding: '5px 8px', fontSize: '12px', borderRadius: '6px' }}
-                                title="Download iCal Invite"
+                                onClick={() => {
+                                  downloadICSFile(item);
+                                  setActiveMenuId(null);
+                                }}
+                                style={{ width: '100%', padding: '8px 12px', fontSize: '12px', backgroundColor: 'transparent', color: '#334155', border: 'none', justifyContent: 'flex-start', borderBottom: '1px solid #f1f5f9' }}
                               >
-                                📅 Invite
+                                📅 Download iCal
                               </button>
-                              <button 
-                                type="button"
-                                className="btn-cancel" 
-                                onClick={() => onCancel(item.id)}
-                              >
-                                Cancel
-                              </button>
-                            </>
+                              {item.status === 'Scheduled' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onCancel(item.id);
+                                    setActiveMenuId(null);
+                                  }}
+                                  style={{ width: '100%', padding: '8px 12px', fontSize: '12px', backgroundColor: 'transparent', color: '#b91c1c', border: 'none', justifyContent: 'flex-start' }}
+                                >
+                                  🚫 Cancel Meeting
+                                </button>
+                              )}
+                            </div>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -288,9 +362,7 @@ Smart Recruiter`;
 
                 {timeSlots.map((slotTime) => (
                   <React.Fragment key={slotTime}>
-                    <div style={{ fontSize: '11px', color: '#64748b', alignSelf: 'center' }}>
-                      {slotTime}
-                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748b', alignSelf: 'center' }}>{slotTime}</div>
                     {days.map((day) => {
                       const matchedEvents = activeInterviews.filter((item) => {
                         const eventDate = item.start_time.split('T')[0];
@@ -342,37 +414,20 @@ Smart Recruiter`;
       {/* EMAIL DRAFT MODAL */}
       {emailModalInterview && (
         <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
+          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
           backgroundColor: 'rgba(15, 23, 42, 0.4)',
           backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
           <div style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '12px',
-            width: '100%',
-            maxWidth: '560px',
-            padding: '24px',
-            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-            border: '1px solid #e2e8f0'
+            backgroundColor: '#ffffff', borderRadius: '12px', width: '100%', maxWidth: '560px', padding: '24px',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)', border: '1px solid #e2e8f0'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
                 ✉️ Candidate Email Invite Draft
               </h3>
-              <button 
-                onClick={() => setEmailModalInterview(null)}
-                style={{ background: 'none', border: 'none', fontSize: '16px', cursor: 'pointer', color: '#64748b' }}
-              >
-                ✕
-              </button>
+              <button onClick={() => setEmailModalInterview(null)} style={{ background: 'none', border: 'none', fontSize: '16px', cursor: 'pointer', color: '#64748b' }}>✕</button>
             </div>
 
             <textarea
@@ -380,33 +435,17 @@ Smart Recruiter`;
               value={generateEmailBody(emailModalInterview)}
               rows={14}
               style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                fontFamily: 'monospace',
-                fontSize: '12px',
-                padding: '12px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                backgroundColor: '#f8fafc',
-                color: '#334155',
-                resize: 'none',
-                marginBottom: '16px'
+                width: '100%', boxSizing: 'border-box', fontFamily: 'monospace', fontSize: '12px',
+                padding: '12px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc',
+                color: '#334155', resize: 'none', marginBottom: '16px'
               }}
             />
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setEmailModalInterview(null)}
-                style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '8px 14px' }}
-              >
+              <button type="button" onClick={() => setEmailModalInterview(null)} style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '8px 14px' }}>
                 Close
               </button>
-              <button
-                type="button"
-                onClick={() => handleCopyEmail(emailModalInterview)}
-                style={{ backgroundColor: copied ? '#16a34a' : '#2563eb', color: '#ffffff', border: 'none', padding: '8px 16px', fontWeight: '600' }}
-              >
+              <button type="button" onClick={() => handleCopyEmail(emailModalInterview)} style={{ backgroundColor: copied ? '#16a34a' : '#2563eb', color: '#ffffff', border: 'none', padding: '8px 16px', fontWeight: '600' }}>
                 {copied ? '✓ Copied to Clipboard!' : '📋 Copy Email Text'}
               </button>
             </div>
