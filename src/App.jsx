@@ -21,7 +21,9 @@ export default function App() {
       transformHeader: (header) => header.trim().toLowerCase(),
       complete: (results) => {
         const initialInterviewsList = [];
-
+		const handleStatusChange = (id, newStatus) => {
+		setInterviews(interviews.map(i => i.id === id ? { ...i, status: newStatus } : i));
+		};
         const parsedCandidates = results.data.map((row, index) => {
           // Extract Candidate Name from 'employee_name' column
           const rawName = row.employee_name || row.name || row.candidate_name || '';
