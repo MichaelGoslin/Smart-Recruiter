@@ -6,12 +6,14 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDept, setSelectedDept] = useState('All');
+  const [emailModalInterview, setEmailModalInterview] = useState(null);
+  const [copied, setCopied] = useState(false);
 
-  // Time slots for grid view (8 AM - 5 PM)
+  // Time slots for grid view
   const timeSlots = ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'];
   const days = ['2026-08-03', '2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07'];
 
-  // Extract unique departments dynamically for the filter dropdown
+  // Extract unique departments for filter
   const departments = useMemo(() => {
     const depts = new Set();
     interviews.forEach((i) => {
@@ -20,7 +22,7 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
     return ['All', ...Array.from(depts)];
   }, [interviews]);
 
-  // Filtered interviews list based on search, status, and department
+  // Filtered interviews list
   const filteredInterviews = useMemo(() => {
     return interviews.filter((item) => {
       const matchesSearch =
@@ -41,9 +43,49 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
 
   const activeInterviews = filteredInterviews.filter((item) => item.status !== 'Cancelled');
 
+  // Helper to generate template body text
+  const generateEmailBody = (item) => {
+    if (!item) return '';
+    const formattedDate = new Date(item.start_time).toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+    const formattedTime = `${new Date(item.start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - ${new Date(item.end_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const panelNames = item.panel_members?.map(p => p.name).join(', ') || 'None';
+
+    return `Subject: Interview Invitation: ${item.role_applied} Position at Smart Recruiter
+
+Hi ${item.candidate_name},
+
+We are excited to invite you for an interview for the ${item.role_applied} position!
+
+Here are the details for your scheduled interview:
+
+📅 Date: ${formattedDate}
+⏰ Time: ${formattedTime}
+👔 Lead Interviewer: ${item.interviewer_name} (${item.department || 'Engineering'})
+👥 Additional Panelists: ${panelNames}
+📍 Location / Link: Virtual Video Room (Link will be sent prior to the call)
+
+Please let us know if this time works for you or if you need to adjust scheduling. We look forward to speaking with you!
+
+Best regards,
+Talent Acquisition Team
+Smart Recruiter`;
+  };
+
+  const handleCopyEmail = (item) => {
+    const text = generateEmailBody(item);
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
-    <div className="card" style={{ width: '100%', boxSizing: 'border-box' }}>
-      {/* Header & View Mode Switcher */}
+    <div className="card" style={{ width: '100%', boxSizing: 'border-box', position: 'relative' }}>
+      {/* Header & View Switcher */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h2 style={{ margin: 0 }}>Scheduled Interviews Dashboard</h2>
@@ -93,11 +135,8 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
 
       {/* FILTER BAR */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '20px', padding: '12px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-        {/* Search Input */}
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>
-            Search
-          </label>
+          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Search</label>
           <input
             type="text"
             placeholder="Search candidate, lead, role..."
@@ -107,16 +146,9 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
           />
         </div>
 
-        {/* Status Filter */}
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>
-            Status Filter
-          </label>
-          <select
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-            style={{ padding: '7px 10px', fontSize: '13px' }}
-          >
+          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Status Filter</label>
+          <select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} style={{ padding: '7px 10px', fontSize: '13px' }}>
             <option value="All">All Statuses</option>
             <option value="Scheduled">Scheduled</option>
             <option value="Completed">Completed</option>
@@ -124,23 +156,15 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
           </select>
         </div>
 
-        {/* Department Filter */}
         <div>
-          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>
-            Department Filter
-          </label>
-          <select
-            value={selectedDept}
-            onChange={(e) => setSelectedDept(e.target.value)}
-            style={{ padding: '7px 10px', fontSize: '13px' }}
-          >
+          <label style={{ display: 'block', fontSize: '11px', fontWeight: '600', color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Department Filter</label>
+          <select value={selectedDept} onChange={(e) => setSelectedDept(e.target.value)} style={{ padding: '7px 10px', fontSize: '13px' }}>
             {departments.map((dept) => (
               <option key={dept} value={dept}>{dept === 'All' ? 'All Departments' : dept}</option>
             ))}
           </select>
         </div>
 
-        {/* Reset Filters Button */}
         {(searchTerm || selectedStatus !== 'All' || selectedDept !== 'All') && (
           <div style={{ display: 'flex', alignItems: 'flex-end' }}>
             <button
@@ -150,14 +174,7 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
                 setSelectedStatus('All');
                 setSelectedDept('All');
               }}
-              style={{
-                backgroundColor: '#ffffff',
-                color: '#64748b',
-                border: '1px solid #cbd5e1',
-                padding: '7px 12px',
-                fontSize: '12px',
-                width: '100%'
-              }}
+              style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '7px 12px', fontSize: '12px', width: '100%' }}
             >
               Clear Filters
             </button>
@@ -209,20 +226,11 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
                         </div>
                       </td>
                       <td>
-                        {/* Quick Status Toggle */}
                         <select
                           value={item.status}
                           onChange={(e) => onStatusChange && onStatusChange(item.id, e.target.value)}
                           className={`badge badge-${item.status.toLowerCase()}`}
-                          style={{
-                            border: 'none',
-                            cursor: 'pointer',
-                            fontSize: '11px',
-                            fontWeight: '600',
-                            padding: '4px 8px',
-                            borderRadius: '12px',
-                            width: 'auto'
-                          }}
+                          style={{ border: 'none', cursor: 'pointer', fontSize: '11px', fontWeight: '600', padding: '4px 8px', borderRadius: '12px', width: 'auto' }}
                         >
                           <option value="Scheduled">Scheduled</option>
                           <option value="Completed">Completed</option>
@@ -230,20 +238,21 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
                         </select>
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', alignItems: 'center' }}>
                           {item.status === 'Scheduled' && (
                             <>
                               <button 
                                 type="button"
+                                onClick={() => setEmailModalInterview(item)}
+                                style={{ backgroundColor: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', padding: '5px 8px', fontSize: '12px', borderRadius: '6px' }}
+                                title="Generate Candidate Email Draft"
+                              >
+                                ✉️ Email Draft
+                              </button>
+                              <button 
+                                type="button"
                                 onClick={() => downloadICSFile(item)}
-                                style={{
-                                  backgroundColor: '#f1f5f9',
-                                  color: '#0f172a',
-                                  border: '1px solid #cbd5e1',
-                                  padding: '5px 8px',
-                                  fontSize: '12px',
-                                  borderRadius: '6px'
-                                }}
+                                style={{ backgroundColor: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', padding: '5px 8px', fontSize: '12px', borderRadius: '6px' }}
                                 title="Download iCal Invite"
                               >
                                 📅 Invite
@@ -303,7 +312,7 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
                           {matchedEvents.map((interview) => (
                             <div
                               key={interview.id}
-                              onClick={() => downloadICSFile(interview)}
+                              onClick={() => setEmailModalInterview(interview)}
                               style={{
                                 backgroundColor: interview.status === 'Completed' ? '#16a34a' : '#2563eb',
                                 color: '#ffffff',
@@ -313,7 +322,7 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
                                 cursor: 'pointer',
                                 marginBottom: '2px'
                               }}
-                              title="Click to download calendar invite"
+                              title="Click to view email draft"
                             >
                               <strong>{interview.candidate_name}</strong>
                               <div style={{ fontSize: '10px', opacity: 0.9 }}>w/ {interview.interviewer_name}</div>
@@ -328,6 +337,81 @@ export default function Dashboard({ interviews = [], onCancel, onStatusChange })
             </div>
           )}
         </>
+      )}
+
+      {/* EMAIL DRAFT MODAL */}
+      {emailModalInterview && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(15, 23, 42, 0.4)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '12px',
+            width: '100%',
+            maxWidth: '560px',
+            padding: '24px',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+            border: '1px solid #e2e8f0'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                ✉️ Candidate Email Invite Draft
+              </h3>
+              <button 
+                onClick={() => setEmailModalInterview(null)}
+                style={{ background: 'none', border: 'none', fontSize: '16px', cursor: 'pointer', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <textarea
+              readOnly
+              value={generateEmailBody(emailModalInterview)}
+              rows={14}
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                fontFamily: 'monospace',
+                fontSize: '12px',
+                padding: '12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                color: '#334155',
+                resize: 'none',
+                marginBottom: '16px'
+              }}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setEmailModalInterview(null)}
+                style={{ backgroundColor: '#ffffff', color: '#64748b', border: '1px solid #cbd5e1', padding: '8px 14px' }}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopyEmail(emailModalInterview)}
+                style={{ backgroundColor: copied ? '#16a34a' : '#2563eb', color: '#ffffff', border: 'none', padding: '8px 16px', fontWeight: '600' }}
+              >
+                {copied ? '✓ Copied to Clipboard!' : '📋 Copy Email Text'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
